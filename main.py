@@ -365,6 +365,17 @@ def welist(uid = None, cate= None):
 
     return recordlist
 
+def data_sync(since: float, until: float) -> list[dict]:
+    return [
+        _to_external(record)
+        for records in USER.values()
+        for record in records.values()
+        if since <= record["created_at"] <= until
+    ]
+
+
+Ws.manager.sync_handler = data_sync
+
 @v1.get("/list")
 def handle_list(request: HttpRequest):
     body = request.query_params
