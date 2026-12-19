@@ -5,30 +5,22 @@ from collections.abc import Callable
 
 from ErisPulse import sdk
 from ErisPulse.Core.Bases import WebSocketConnection
-from ErisPulse.Core.Bases.errors import WebSocketDisconnect, WebSocketError
+from ErisPulse.Core.Bases.errors import WebSocketError
+from starlette.websockets import WebSocketDisconnect
 
 class ConnectionManager:
     sync_handler: Callable[[float, float], list[dict]]
 
     def __init__(self):
-        self.active_connections: list[WebSocketConnection] = []
-
-    def add(self, websocket: WebSocketConnection):
-        self.active_connections.append(websocket)
-
-    async def disconnect(self, bot: WebSocketConnection):
-        try:
-            await bot.close()
-        except:
-            pass
-        self.active_connections.remove(bot)
+        self.active_connections: set[WebSocketConnection] = set()
+        self.tokens: dict[str, str] = {}
 
     async def broadcast(self, message):
-        for bot in self.active_connections:
+        for bot in tuple(self.active_connections):
             try:
                 await bot.send_json(message)
-            except WebSocketError:
-                await self.disconnect(bot)
+            except (WebSocketError, WebSocketDisconnect, OSError, RuntimeError):
+                self.active_connections.discard(bot)
 
 
 manager = ConnectionManager()
@@ -36,24 +28,15 @@ manager = ConnectionManager()
 
 @sdk.router.ws("v1", "/blacklist/ws")
 async def chat(ws: WebSocketConnection):
-    await ws.accept()
-    try:
-        token = ws.query_params.get("token")
+    botid = manager.tokens.get(ws.query_params.get("token"))
+    if not botid:
+        await ws.send_json({"msg": "无效的Token", "data": {}})
+        await ws.close()
+        return
 
-        if not token:
-            await ws.send_json({"msg": "无效的Token", "data": {}})
-            await ws.close(1008, reason="无效的Token")
-            return
-        
-        TOKENS = sdk.storage.get("token")
-        botid = TOKENS.get(token)
-        if not botid:
-            await ws.send_json({"msg": "无效的Token", "data": {}})
-            await ws.close(1008, reason="无效的Token")
-            return
-        
-        manager.add(ws)
-        await ws.send_json({"event": "connected", "data": {"msg": "success", "yourId": botid, "yourid": botid}})
+    await ws.send_json({"event": "connected", "data": {"msg": "success", "yourId": botid, "yourid": botid}})
+    manager.active_connections.add(ws)
+    try:
         while True:
             text = await ws.receive_text()
             try:
@@ -78,5 +61,5 @@ async def chat(ws: WebSocketConnection):
                     "blacklist": manager.sync_handler(since, now),
                 },
             })
-    except WebSocketDisconnect:
-        await manager.disconnect(ws)
+    finally:
+        manager.active_connections.discard(ws)

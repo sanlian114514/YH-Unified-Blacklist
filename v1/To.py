@@ -1,5 +1,4 @@
 from ErisPulse.Core import client
-import json
 from proto.proto.full_pb import GetUserRequest, GetUserResponse # protobuf 相关内容
 
 
@@ -21,4 +20,4 @@ async def getUser(userId: str) -> GetUserResponse:
         headers={"token": "11451419180"},
         data = payload
     )
-    return GetUserResponse.from_binary(response.content)
+    return GetUserResponse.from_binary(await response.read())
