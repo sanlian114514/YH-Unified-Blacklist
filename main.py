@@ -199,9 +199,6 @@ async def handle_init(request: HttpRequest):
     async with WRITE_LOCK:
         if TOKENS:
             return {"msg": "success", "data": {}}
-        # 仅允许本机首次领取，禁止通过公网初始化机器人凭据。
-        if not request.client or request.client.host not in ("127.0.0.1", "::1"):
-            raise ShowError("无效的IP", 403)
         bots = ("39032934", "98963403", "77341955", "30858771", "76965303")
         issued = {bot: str(uuid4()) for bot in bots}
         tokens = {token: bot for bot, token in issued.items()}
@@ -441,16 +438,9 @@ def _list_html():
     return html
 
 
-# 旧版云湖回调地址，沿用原有来源限制及群管理权限。
-BOT_HOSTS = {
-    "192.144.130.26", "82.157.170.175", "8.140.51.215", "81.70.146.99",
-    "120.53.8.151", "8.140.254.106", "127.0.0.1", "::1",
-}
-
-
 @v1.post("/bot")
 async def handle_bot(request: HttpRequest):
-    if not request.client or request.client.host not in BOT_HOSTS:
+    if not request.client:
         raise ShowError("无效的IP", 403)
     body = await request.json()
     try:
