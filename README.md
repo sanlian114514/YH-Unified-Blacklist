@@ -1,11 +1,18 @@
 # 云湖反非联统一黑名单 API(机器人)
 
 API地址:`http://yunhu-3254340-yh-unified-blacklist-y1h2.out.jwznb.com/`
-依赖：`FastAPI`、`uvicorn`、`websockets`、`httpx`
+
+使用 Python 3.14+，迁移只需标准库 SQLite。云湖账号在 ErisPulse 中配置，未配置时仍可使用 HTTP 和 WebSocket。
 
 ```bash
 uv sync # PS: 可以用 uv sync 补全依赖
 ```
+
+## 从旧版升级
+
+停止旧服务并完成 SQLite WAL checkpoint，将备份的 `blacklist.db` 放在 `main.py` 旁再启动。首次从非空旧库导入默认分类和 Token，不覆盖已有同键数据。旧的嵌套记录会自动修复；重启不会恢复已删除的记录。新部署可从本机调用 `GET /v1/blacklist/init` 一次性领取凭据，已有 Token 时返回空对象。旧版云湖回调仍可使用 `POST /v1/blacklist/bot`，反向代理须保留真实来源 IP。
+
+添加、查询、删除均接受 `cate` 或 `category`。默认按用户和分类返回记录、推送事件。旧客户端如仅按用户 ID 缓存，可为服务设置环境变量 `BLACKLIST_LEGACY_VIEW=1`：无分类查询和同步每人只返回一条，首次加入和最后移除时才推送。显式按分类查询不受影响。
 
 ## 添加黑名单
 
@@ -211,7 +218,8 @@ WS `/v1/blacklist/ws?token=<token>`
     "category": "default",
     "reason": "误封",
     "operator": "9611054",
-    "deleteAt": 202608054.0,  // 新字段
+    "deleteAt": 202608055.0,  // 删除时间
+    "created_at": 202608055.0,  // 兼容旧版，等同 deleteAt
     "createdAt": 202608054.0  // 字段更新，旧版兼容
   }
 }

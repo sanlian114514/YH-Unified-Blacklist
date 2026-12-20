@@ -11,3 +11,6 @@ wheels/
 
 # uv.lock
 uv.lock
+
+# Legacy database contains bot tokens
+blacklist.db*

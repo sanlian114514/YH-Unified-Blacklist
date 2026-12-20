@@ -1,64 +1,78 @@
-# v1/migrate.py
+"""将旧版 SQLite 和早期迁移产生的嵌套键转换为统一的黑名单记录。"""
+from contextlib import closing
+from datetime import datetime
+from pathlib import Path
+import sqlite3
 import time
-import datetime
-from .db import SessionLocal, Blacklist, Token
 
-MIGRATION_FLAG = "__v1_migration_done__"
-TOKEN_KEY = "token"
+LEGACY_DB = Path(__file__).resolve().parents[1] / "blacklist.db"
+MIGRATION_FLAG = "__v1_flat_import_done__"
 
 
-def _ts(v):
-    """旧库 created_at 可能是 datetime / str / None，统一转 float 时间戳"""
-    if v is None:
+def record_key(uid, category):
+    return f"b:{uid}:{category}"
+
+
+def _timestamp(value):
+    if value is None:
         return time.time()
-    if isinstance(v, (int, float)):
-        return float(v)
-    if isinstance(v, datetime.datetime):
-        return v.timestamp()
-    try:
-        return datetime.datetime.fromisoformat(str(v)).timestamp()
-    except Exception:
-        return time.time()
+    if isinstance(value, (int, float)):
+        return float(value)
+    return datetime.fromisoformat(value).timestamp()
 
 
-def migrate_from_v1(sdk, logger):
-    """把旧 SQLite 数据搬到 sdk.storage。只跑一次。"""
-    if sdk.storage.get(MIGRATION_FLAG):
-        logger.info("旧数据已迁移，跳过")
+def _import_sqlite(data, updates):
+    # 旧标记可能仅代表启动时自动创建过空库，不能据此跳过导入。
+    if data.get(MIGRATION_FLAG) or not LEGACY_DB.is_file():
         return
+    with closing(sqlite3.connect(f"{LEGACY_DB.as_uri()}?mode=ro", uri=True)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
+            return
+        rows = db.execute("SELECT userid, username, reason, operator, created_at FROM blacklist")
+        has_records = False
+        for uid, name, reason, operator, created in rows:
+            has_records = True
+            uid = str(uid)
+            key = record_key(uid, "default")
+            if key not in data and key not in updates:
+                updates[key] = {
+                    "user_id": uid, "user_name": name or "", "category": "default",
+                    "reason": reason or "", "operator": str(operator or ""),
+                    "created_at": _timestamp(created),
+                }
+        tokens = {token: str(bot) for token, bot in db.execute("SELECT token, botid FROM token") if token}
+        if tokens:
+            updates["token"] = tokens | (data.get("token") or {})
+        if tokens or has_records:
+            updates[MIGRATION_FLAG] = True
 
-    db = SessionLocal()
-    try:
-        # ---- 1. 黑名单：旧表无 category，统一 default ----
-        rows = db.query(Blacklist).all()
-        ok, skip = 0, 0
-        for row in rows:
-            uid = str(row.userid)
-            cate = "default"
-            key = f"{uid}.{cate}"
-            if sdk.storage.get(key):     # 已存在新数据，不覆盖
-                skip += 1
-                continue
-            sdk.storage.set(key, {
-                "user_id": uid,
-                "user_name": row.username or "",
-                "category": cate,
-                "reason": row.reason or "",
-                "operator": str(row.operator or ""),
-                "created_at": _ts(row.created_at),
-            })
-            ok += 1
 
-        # ---- 2. Token：整表塞到一个字典里 ----
-        tokens = {
-            t.token: str(t.botid)
-            for t in db.query(Token).all()
-            if t.token
-        }
-        sdk.storage.set(TOKEN_KEY, tokens)
+def migrate_from_v1(storage):
+    data = storage.get_multi(storage.keys())
+    updates = {}
+    obsolete = []
+    for uid, value in data.items():
+        if not uid.isdecimal() or not isinstance(value, dict):
+            continue
+        record = value.get("default")
+        if not isinstance(record, dict) or record.get("user_id") != uid or record.get("category") != "default":
+            continue
+        key = record_key(uid, "default")
+        if key not in data:
+            updates[key] = record
+        if len(value) == 1:
+            obsolete.append(uid)
+        else:
+            updates[uid] = {k: v for k, v in value.items() if k != "default"}
 
-        logger.info(f"迁移完成：黑名单 {ok} 条（跳过 {skip}），Token {len(tokens)} 个")
-    finally:
-        db.close()
-
-    sdk.storage.set(MIGRATION_FLAG, True)
+    _import_sqlite(data, updates)
+    if updates or obsolete:
+        with storage.transaction():
+            for key, value in updates.items():
+                if not storage.set(key, value):
+                    raise RuntimeError(f"迁移写入失败：{key}")
+            for key in obsolete:
+                if not storage.delete(key):
+                    raise RuntimeError(f"迁移清理失败：{key}")
+        data.update(updates)
+    return data

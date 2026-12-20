@@ -23,7 +23,7 @@ def to_num(cate):
         return None
 
     # 数字：int 或纯数字字符串
-    if isinstance(cate, int) or (isinstance(cate, str) and cate.isdigit()):
+    if type(cate) is int or (isinstance(cate, str) and cate.isdecimal() and len(cate) <= 3):
         n = int(cate)
         return n if n in CATEGORIES else None
 
@@ -43,13 +43,13 @@ def to_num(cate):
 def to_en(cate, default=None):
     """任意形态 -> 英文 key"""
     n = to_num(cate)
-    return CATEGORIES[n]["en"] if n else default
+    return CATEGORIES[n]["en"] if n is not None else default
 
 
 def to_cn(cate, default="默认", with_num=False):
     """任意形态 -> 中文展示名，默认带编号如 '炸群(5)'"""
     n = to_num(cate)
-    if not n:
+    if n is None:
         return default
     cn = CATEGORIES[n]["cn"]
     return f"{cn}({n})" if with_num else cn
