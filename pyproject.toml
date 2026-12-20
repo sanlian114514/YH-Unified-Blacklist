@@ -10,4 +10,13 @@ dependencies = [
     "protobuf-py>=0.4.0",
     "uvicorn>=0.52.4",
     "websockets>=17.1",
+    "erispulse>=2.12.5",
+    "erispulse-cron>=2.1.2",
+    "erispulse-yunhuadapter>=4.7.1",
+    "tzdata; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+dashboard = [
+    "erispulse-dashboard>=2.10.9",
 ]

@@ -1,0 +1,32 @@
+# ErisPulse 配置文件
+# 完整配置示例请参考 config.full.example
+
+[ErisPulse.server]
+host = "0.0.0.0"
+port = 8000
+
+[ErisPulse.logger]
+level = "DEBUG"
+
+[ErisPulse.adapters.status]
+yunhu = true
+
+[ErisPulse.modules.status]
+Cron = true
+Dashboard = true
+[Yunhu_Adapter]
+base_url = "https://chat-go.jwzhd.com/open-apis/v1"
+web_api_base_url = "https://chat-web-go.jwzhd.com"
+ws_base_url = "wss://ws.jwzhd.com/subscribe"
+
+[Yunhu_Adapter.accounts.blacklist]
+name = "blacklist"
+token = ""
+mode = "ws"
+webhook_path = "/webhook"
+enabled = true
+
+[Dashboard]
+max_event_log = 500
+log_retention_days = 14
+token = "0zAHvKC7HCwL5EXSWKUePtzAxUFvrmUTHqIWFOQLDck"
